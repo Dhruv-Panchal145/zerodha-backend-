@@ -35,6 +35,7 @@ module.exports.Signup = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
+      return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
@@ -83,10 +84,11 @@ module.exports.Login = async (req, res) => {
 
   } catch (error) {
     console.error(error);
+      return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// 👇 YAHAN ADD KARO (Login ke baad)
+
 module.exports.Logout = (req, res) => {
   res.clearCookie("token", {
     httpOnly: true,

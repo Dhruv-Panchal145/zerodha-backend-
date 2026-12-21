@@ -14,7 +14,8 @@ const authRoute = require("./routes/AuthRoute");
 
 const { orderModel: holdingmodel } = require("./model/orderModel");       // holdings
 const { positionsModel: positionmodel } = require("./model/positionsModel"); 
-const { orderModel: ordersmodel } = require("./model/OrderssModel");    
+const { orderModel: ordersmodel } = require("./model/OrderssModel");   
+const UserModel = require("./model/UserModel");
 const app = express();
 const PORT = process.env.PORT || 3002;
 
@@ -30,7 +31,6 @@ app.use(
     credentials: true,
   })
 );
-app.use(bodyparser.json());
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -39,6 +39,10 @@ app.use(express.urlencoded({ extended: true }));
 app.get("/", async(req,res) => {
  res.send("path is working");
 })
+
+app.get("/health", (req, res) => {
+  res.status(200).send("ok");
+});
 
 // app.get("/addHolding", async(req,res) => {
 //      let tempHolding =  await [
@@ -341,8 +345,10 @@ app.use("/", authRoute);
 
 
 mongoose.connect(process.env.MONGO_URL)
-.then(() => {
+.then(async () => {
     console.log("MongoDB Connected");
+
+ await UserModel.syncIndexes();
 
     app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);
