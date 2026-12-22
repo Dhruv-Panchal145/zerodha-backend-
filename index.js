@@ -332,7 +332,17 @@ app.post("/sellOrder", async (req, res) => {
 });
 
 
+const basePrices = {};
+const livePrices = {};
+setInterval(async () => {
+  const hs = await holdingmodel.find({}, "name price");
+  hs.forEach((h) => {
+    basePrices[h.name] ??= h.price;
+    livePrices[h.name] = +(basePrices[h.name] * (1 + (Math.random() * 2 - 1) / 100)).toFixed(2);
+  });
+}, 2000);
 
+app.get("/prices", (req, res) => res.json(livePrices));
 
 app.use("/", authRoute);
 
