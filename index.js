@@ -16,6 +16,8 @@ const { orderModel: holdingmodel } = require("./model/orderModel");       // hol
 const { positionsModel: positionmodel } = require("./model/positionsModel"); 
 const { orderModel: ordersmodel } = require("./model/OrderssModel");   
 const UserModel = require("./model/UserModel");
+const { requireAuth } = require("./middlewares/AuthMiddleware");
+
 const app = express();
 const PORT = process.env.PORT || 3002;
 
@@ -221,17 +223,17 @@ app.get("/health", (req, res) => {
 // });
 
 // fatching the holding all the data using the thunder and mongodb find({}) comammand
-app.get("/allholding", async(req,res) => {
+app.get("/allholding", requireAuth,async(req,res) => {
    let allHolding =  await holdingmodel.find({});
    res.json(allHolding);
  });
 
- app.get("/allposition", async(req,res) => {
+ app.get("/allposition", requireAuth,async(req,res) => {
    let allPosition =  await positionmodel.find({});
    res.json(allPosition);
  });
 
- app.post("/newOrder", async (req, res) => {
+ app.post("/newOrder", requireAuth,async (req, res) => {
   try {
     const { name, qty, price, mode } = req.body;
 
@@ -280,13 +282,13 @@ app.get("/allholding", async(req,res) => {
   }
 });
 
- app.get("/allorders", async(req,res) => {
+ app.get("/allorders", requireAuth,async(req,res) => {
   let allOrders = await ordersmodel.find({});
   res.json(allOrders);
  });
 
 
-app.post("/sellOrder", async (req, res) => {
+app.post("/sellOrder", requireAuth,async (req, res) => {
   try {
     const { name, qty, price, mode } = req.body;
 
