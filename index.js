@@ -223,10 +223,9 @@ app.get("/health", (req, res) => {
 // });
 
 // fatching the holding all the data using the thunder and mongodb find({}) comammand
-app.get("/allholding", requireAuth,async(req,res) => {
-   let allHolding =  await holdingmodel.find({});
-   res.json(allHolding);
- });
+app.get("/allholding", requireAuth, async (req, res) => {
+  res.json(await holdingmodel.find({ userId: req.userId }));
+});
 
  app.get("/allposition", requireAuth,async(req,res) => {
    let allPosition =  await positionmodel.find({});
@@ -238,6 +237,7 @@ app.post("/newOrder", requireAuth, async (req, res) => {
     const { name } = req.body;
     const qty = Number(req.body.qty);
     const price = Number(req.body.price);
+    const userId = req.userId;
 
     if (!name || !(qty > 0) || !(price > 0)) {
       return res.status(400).json({ message: "Valid qty aur price daalo" });
@@ -251,17 +251,17 @@ app.post("/newOrder", requireAuth, async (req, res) => {
       });
     }
 
-    await new ordersmodel({ name, qty, price, mode: "BUY" }).save();
+    await new ordersmodel({ name, qty, price, mode: "BUY", userId }).save();
 
-    const existing = await holdingmodel.findOne({ name });
+    const existing = await holdingmodel.findOne({ name, userId });
     if (existing) {
       const newQty = existing.qty + qty;
       const newAvg = (existing.avg * existing.qty + price * qty) / newQty;
-      await holdingmodel.updateOne({ name }, { $set: { qty: newQty, avg: newAvg, price } });
+      await holdingmodel.updateOne({ name, userId }, { $set: { qty: newQty, avg: newAvg, price } });
     } else {
       await new holdingmodel({
         name, qty, avg: price, price,
-        net: "0.00%", day: "0.00%", isLoss: false,
+        net: "0.00%", day: "0.00%", isLoss: false,userId 
       }).save();
     }
 
@@ -275,10 +275,9 @@ app.post("/newOrder", requireAuth, async (req, res) => {
   }
 });
 
- app.get("/allorders", requireAuth,async(req,res) => {
-  let allOrders = await ordersmodel.find({});
-  res.json(allOrders);
- });
+app.get("/allorders", requireAuth, async (req, res) => {
+  res.json(await ordersmodel.find({ userId: req.userId }));
+});
 
 app.get("/funds", requireAuth, async (req, res) => {
   const user = await UserModel.findById(req.userId);
@@ -287,6 +286,9 @@ app.get("/funds", requireAuth, async (req, res) => {
 }); 
 
 app.post("/sellOrder", requireAuth, async (req, res) => {
+
+  const userId = req.userId;
+
   try {
     const { name } = req.body;
     const qty = Number(req.body.qty);
@@ -296,7 +298,7 @@ app.post("/sellOrder", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "Valid qty aur price daalo" });
     }
 
-    const holding = await holdingmodel.findOne({ name });
+    const holding = await holdingmodel.findOne({ name, userId});
     if (!holding) {
       return res.status(404).json({ message: `${name} holding mein nahi hai!` });
     }
@@ -304,15 +306,15 @@ app.post("/sellOrder", requireAuth, async (req, res) => {
       return res.status(400).json({ message: `Sirf ${holding.qty} quantity available hai!` });
     }
 
-    await new ordersmodel({ name, qty, price, mode: "SELL" }).save();
+    await new ordersmodel({ name, qty, price, mode: "SELL", userId}).save();
 
     if (qty === holding.qty) {
-      await holdingmodel.deleteOne({ name });
+      await holdingmodel.deleteOne({ name, userId});
     } else {
-      await holdingmodel.updateOne({ name }, { $inc: { qty: -qty } });
+      await holdingmodel.updateOne({ name, userId}, { $inc: { qty: -qty } });
     }
 
-    const user = await UserModel.findById(req.userId);
+    const user = await UserModel.findById(userId);
     user.funds = +(user.funds + qty * price).toFixed(2);
     await user.save();
 
@@ -324,16 +326,20 @@ app.post("/sellOrder", requireAuth, async (req, res) => {
 });
 
 
-const basePrices = {};
+const BASE = {
+  INFOSYS: 541.15, ITC: 207.9, KPITTECH: 266.45, "M&M": 779.8, RELIANCE: 2112.4,
+  SBIN: 430.2, HINDUNILVR: 2417.4, HDFCBANK: 1522.35, TCS: 3194.8,
+  WIPRO: 577.75, SGBMAY29: 4719, TATAPOWER: 124.15,
+  EVEREADY: 312.35, JUBLFOOD: 3082.65,
+};
 const livePrices = {};
-setInterval(async () => {
-  const hs = await holdingmodel.find({}, "name price");
-  hs.forEach((h) => {
-    basePrices[h.name] ??= h.price;
-    livePrices[h.name] = +(basePrices[h.name] * (1 + (Math.random() * 2 - 1) / 100)).toFixed(2);
+const tick = () => {
+  Object.entries(BASE).forEach(([n, p]) => {
+    livePrices[n] = +(p * (1 + (Math.random() * 2 - 1) / 100)).toFixed(2);
   });
-}, 2000);
-
+};
+tick();
+setInterval(tick, 2000);
 app.get("/prices", (req, res) => res.json(livePrices));
 
 app.use("/", authRoute);

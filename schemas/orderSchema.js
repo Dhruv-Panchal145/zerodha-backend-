@@ -8,6 +8,7 @@ const orderSchema = new Schema({
     net: String,
     day: String,
     isLoss: { type: Boolean, default: false },  
+    userId: { type: String, index: true },
 });
 
 module.exports = { orderSchema };

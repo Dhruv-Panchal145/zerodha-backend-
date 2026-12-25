@@ -5,6 +5,7 @@ const OrderSchema = new Schema ({
    qty : Number,
    price : Number,
    mode:String,
+   userId: { type: String, index: true },
 });
 
 module.exports = { OrderSchema };

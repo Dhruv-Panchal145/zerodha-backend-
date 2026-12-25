@@ -5,6 +5,7 @@ const OrderssSchema = new Schema({
    qty: Number,
    price: Number,
    mode: String,
+   userId: { type: String, index: true },
 });
 
 const orderModel = new model("orders", OrderssSchema);
