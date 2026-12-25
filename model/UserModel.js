@@ -20,6 +20,10 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: new Date(),
   },
+    funds: {
+    type: Number,
+    default: 100000,
+  },
 });
 
 userSchema.pre("save", async function () {

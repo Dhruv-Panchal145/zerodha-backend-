@@ -233,49 +233,42 @@ app.get("/allholding", requireAuth,async(req,res) => {
    res.json(allPosition);
  });
 
- app.post("/newOrder", requireAuth,async (req, res) => {
+app.post("/newOrder", requireAuth, async (req, res) => {
   try {
-    const { name, qty, price, mode } = req.body;
+    const { name } = req.body;
+    const qty = Number(req.body.qty);
+    const price = Number(req.body.price);
 
-    // Step 1 — Order save karo
-    const newOrder = new ordersmodel({
-      name,
-      qty,
-      price,
-      mode,
-    });
-    await newOrder.save();
-
-    // Step 2 — Holding mein add/update karo
-    if (mode === "BUY") {
-      const existingHolding = await holdingmodel.findOne({ name: name });
-
-      if (existingHolding) {
-        // Stock pehle se hai — qty aur avg update karo
-        const newQty = existingHolding.qty + Number(qty);
-        const newAvg = ((existingHolding.avg * existingHolding.qty) + (price * qty)) / newQty;
-
-        await holdingmodel.updateOne(
-          { name: name },
-          { $set: { qty: newQty, avg: newAvg, price: price } }
-        );
-      } else {
-        // Naya stock — holding mein add karo
-        const newHolding = new holdingmodel({
-          name,
-          qty: Number(qty),
-          avg: price,
-          price: price,
-          net: "0.00%",
-          day: "0.00%",
-          isLoss: false,
-        });
-        await newHolding.save();
-      }
+    if (!name || !(qty > 0) || !(price > 0)) {
+      return res.status(400).json({ message: "Valid qty aur price daalo" });
     }
 
-    res.json({ message: "Order placed successfully!" });
+    const user = await UserModel.findById(req.userId);
+    const cost = qty * price;
+    if (user.funds < cost) {
+      return res.status(400).json({
+        message: `Funds kam hain. Available ₹${user.funds.toFixed(2)}, required ₹${cost.toFixed(2)}`,
+      });
+    }
 
+    await new ordersmodel({ name, qty, price, mode: "BUY" }).save();
+
+    const existing = await holdingmodel.findOne({ name });
+    if (existing) {
+      const newQty = existing.qty + qty;
+      const newAvg = (existing.avg * existing.qty + price * qty) / newQty;
+      await holdingmodel.updateOne({ name }, { $set: { qty: newQty, avg: newAvg, price } });
+    } else {
+      await new holdingmodel({
+        name, qty, avg: price, price,
+        net: "0.00%", day: "0.00%", isLoss: false,
+      }).save();
+    }
+
+    user.funds = +(user.funds - cost).toFixed(2);
+    await user.save();
+
+    res.json({ message: "Order placed successfully!", funds: user.funds });
   } catch (err) {
     console.error("Order error:", err);
     res.status(500).json({ message: "Server error" });
@@ -287,46 +280,43 @@ app.get("/allholding", requireAuth,async(req,res) => {
   res.json(allOrders);
  });
 
+app.get("/funds", requireAuth, async (req, res) => {
+  const user = await UserModel.findById(req.userId);
+  if (!user) return res.status(404).json({ message: "User not found" });
+  res.json({ available: +user.funds.toFixed(2) });
+}); 
 
-app.post("/sellOrder", requireAuth,async (req, res) => {
+app.post("/sellOrder", requireAuth, async (req, res) => {
   try {
-    const { name, qty, price, mode } = req.body;
+    const { name } = req.body;
+    const qty = Number(req.body.qty);
+    const price = Number(req.body.price);
 
-    // Step 1 — Holding mein check karo stock hai ya nahi
-    const holding = await holdingmodel.findOne({ name: name });
+    if (!name || !(qty > 0) || !(price > 0)) {
+      return res.status(400).json({ message: "Valid qty aur price daalo" });
+    }
 
+    const holding = await holdingmodel.findOne({ name });
     if (!holding) {
       return res.status(404).json({ message: `${name} holding mein nahi hai!` });
     }
-
-    // Step 2 — Quantity check karo
     if (qty > holding.qty) {
       return res.status(400).json({ message: `Sirf ${holding.qty} quantity available hai!` });
     }
 
-    // Step 3 — Order save karo
-    const newOrder = new ordersmodel({
-      name,
-      qty,
-      price,
-      mode: "SELL",
-    });
-    await newOrder.save();
+    await new ordersmodel({ name, qty, price, mode: "SELL" }).save();
 
-    // Step 4 — Holding update karo
     if (qty === holding.qty) {
-      // Puri quantity sell — holding delete karo
-      await holdingmodel.deleteOne({ name: name });
+      await holdingmodel.deleteOne({ name });
     } else {
-      // Partial sell — qty kam karo
-      await holdingmodel.updateOne(
-        { name: name },
-        { $inc: { qty: -qty } }
-      );
+      await holdingmodel.updateOne({ name }, { $inc: { qty: -qty } });
     }
 
-    res.json({ message: "Sell order placed successfully!" });
+    const user = await UserModel.findById(req.userId);
+    user.funds = +(user.funds + qty * price).toFixed(2);
+    await user.save();
 
+    res.json({ message: "Sell order placed successfully!", funds: user.funds });
   } catch (err) {
     console.error("Sell error:", err);
     res.status(500).json({ message: "Server error" });
